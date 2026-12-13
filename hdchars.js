@@ -622,6 +622,37 @@
   var templates = {}, pending = {}, failed = {};
   var defaults = {height:DEFAULT_HEIGHT, base:'assets/models/'};
   var rigs = [], rigSeq = 0;
+  /* v10.7：解析队列。微信里 7 个高模若同帧一起 parseGLB+bindWeights（每个 ~30 万顶点），
+     主线程会被连续占住数秒，摇杆拖动事件排不上队 → "进村后很卡、摇杆没反应"。
+     这里把"下载"与"解析"解耦：XHR 仍并行下载，但解析一次只做一个，之间让出一帧。 */
+  var parseQ = [], parseBusy = false;
+  function parseQueue(item){
+    parseQ.push(item);
+    if(!parseBusy) parseNext();
+  }
+  function parseNext(){
+    if(!parseQ.length){ parseBusy = false; return; }
+    parseBusy = true;
+    var it = parseQ.shift();
+    var run = function(){
+      try{
+        var parsed = parseGLB(it.buf, it.THREE);
+        parsed.geos.forEach(function(g){ bindWeights(g.geometry, it.THREE); });
+        templates[it.id] = {id:it.id, geos:parsed.geos, root:parsed.root, stats:parsed.stats,
+                            meta:parsed.meta, height:it.opts.height || defaults.height,
+                            yaw:it.opts.yaw || 0, url:it.url};
+        it.flush(templates[it.id]);
+      }catch(e){
+        failed[it.id] = e.message;
+        if(global.console) console.error('[HD] '+it.id, e);
+        it.flush(null);
+      }
+      /* 让出一帧再解析下一个：摇杆/渲染得以插空，不再整段冻结 */
+      setTimeout(parseNext, 16);
+    };
+    if(global.requestAnimationFrame) global.requestAnimationFrame(function(){ setTimeout(run, 0); });
+    else setTimeout(run, 0);
+  }
 
   function now(){ return (global.performance && performance.now) ? performance.now() : Date.now(); }
 
@@ -635,22 +666,24 @@
     var THREE = opts.THREE || global.THREE;
     if(!THREE) throw new Error('HD.load 需要 THREE');
     var url = opts.url || (defaults.base + id + '.glb');
-    var req = new XMLHttpRequest();
-    req.open('GET', url + (opts.cacheBust ? '?v=' + Date.now() : ''), true);
-    req.responseType = 'arraybuffer';
-    req.onload = function(){
-      if(req.status !== 200 && req.status !== 0){ failed[id] = String(req.status); flush(null); return; }
-      try{
-        var parsed = parseGLB(req.response, THREE);
-        parsed.geos.forEach(function(g){ bindWeights(g.geometry, THREE); });
-        templates[id] = {id:id, geos:parsed.geos, root:parsed.root, stats:parsed.stats,
-                         meta:parsed.meta, height:opts.height || defaults.height,
-                         yaw:opts.yaw || 0, url:url};
-        flush(templates[id]);
-      }catch(e){ failed[id] = e.message; if(global.console) console.error('[HD] '+id, e); flush(null); }
-    };
-    req.onerror = function(){ failed[id] = '网络错误'; flush(null); };
-    req.send();
+    requestUrl(url, false);
+    function requestUrl(u, retried){
+      var req = new XMLHttpRequest();
+      req.open('GET', u + (opts.cacheBust ? '?v=' + Date.now() : ''), true);
+      req.responseType = 'arraybuffer';
+      function fail(reason){
+        /* v10.7 保险：手机低模若漏推/404，自动回退原高模，绝不变成方块人 */
+        if(!retried && /models_lo\//.test(u)){ requestUrl('assets/models/' + id + '.glb', true); return; }
+        failed[id] = reason; flush(null);
+      }
+      req.onload = function(){
+        if(req.status !== 200 && req.status !== 0){ fail(String(req.status)); return; }
+        /* v10.7：入队串行解析，解析完才回调换身；下载仍然并行 */
+        parseQueue({id:id, buf:req.response, THREE:THREE, opts:opts, url:u, flush:flush});
+      };
+      req.onerror = function(){ fail('网络错误'); };
+      req.send();
+    }
     function flush(t){
       var list = pending[id] || []; delete pending[id];
       list.forEach(function(f){ if(f) f(t); });
