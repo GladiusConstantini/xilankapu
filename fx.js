@@ -257,8 +257,8 @@ function mat(key, normalStrength, rough, colorHex, aoStrength){
   var m=new THREE.MeshStandardMaterial({
     map:t, normalMap:n,
     roughnessMap:roughnessFrom(cfg.hgt, rough, .24),
-    aoMap:aoFrom(cfg.hgt, aoStrength==null?.34:aoStrength),
-    aoMapIntensity:.66,
+    aoMap:aoFrom(cfg.hgt, aoStrength==null?.42:aoStrength),
+    aoMapIntensity:.72,
     roughness:rough, metalness:0
   });
   if(colorHex) m.color=new THREE.Color(colorHex);
@@ -274,8 +274,8 @@ function skin(targetName, recipeKey, normalStrength, rough, colorHex, aoStrength
   m.map=tex(cfg.col);
   m.normalMap=normalFrom(cfg.hgt, normalStrength);
   m.roughnessMap=roughnessFrom(cfg.hgt, rough, .20);
-  m.aoMap=aoFrom(cfg.hgt, aoStrength==null?.30:aoStrength);
-  m.aoMapIntensity=.54;
+  m.aoMap=aoFrom(cfg.hgt, aoStrength==null?.38:aoStrength);
+  m.aoMapIntensity=.62;
   m.roughness=rough;
   if(colorHex) m.color=new THREE.Color(colorHex);
   m.needsUpdate=true;
