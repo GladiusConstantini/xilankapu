@@ -2709,7 +2709,12 @@ function init(opts){
   bindInput(renderer.domElement);
   initMap();
 
-  RW.loadTextures('tex/', function(){
+  /* v10.3：微信里 JPG 请求可能挂起（既不 onload 也不 onerror），
+     不能让纹理回调无限阻塞建场：5 秒后强制用无纹理材质进村。 */
+  var _texDone = false, _texTimer = null;
+  function _onTextures(){
+    if(_texDone) return; _texDone = true;
+    if(_texTimer) clearTimeout(_texTimer);
     var startWorld = function(){
     extraMats();
     if(window.FX && FX.active()) FX.applyMats();   // 高清程序化材质 + 法线贴图
@@ -2750,7 +2755,10 @@ function init(opts){
     };
     /* 高精度资产：一律低模先进村，16MB 高模后台补载，失败静默回退。
        v10.2：youke.glb 在手机/微信里可能极慢甚至长时间挂起，绝不能挡住开场。 */
-    if(window.HD){
+    /* v10.3：微信/手机直接走低模，跳过 16MB 高模请求，避免「模型没加载」和网络挂起 */
+    var LITE = /MicroMessenger|wxwork|Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+               || Math.min(window.innerWidth||9999, window.innerHeight||9999) < 600;
+    if(window.HD && !LITE){
       /* v5.1：全局启用顶点枢轴变形步态（无骨骼）。主角与所有 HD NPC 走 GPU 顶点
          变形；model_preview 预览页不调此开关，仍用 18 骨骨架，互不干扰。 */
       if(HD.useVertexDeform) HD.useVertexDeform(true);
@@ -2766,7 +2774,9 @@ function init(opts){
         });
       });
     } else startWorld();
-  });
+  }
+  RW.loadTextures('tex/', _onTextures);
+  _texTimer = setTimeout(_onTextures, 5000);
 
   window.addEventListener('resize', onViewportChange);
   /* 转屏：有些内置浏览器不发 resize，或发的时机早于布局更新，补几拍 */
