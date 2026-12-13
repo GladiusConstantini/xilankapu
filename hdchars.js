@@ -824,17 +824,19 @@
   }
 
   function prefetch(ids, onProgress, onDone){
-    var i=0, ok=0;
-    function next(){
-      if(i>=ids.length){ if(onDone) onDone(ok, ids.length); return; }
-      var id=ids[i++];
+    /* v10.6：并行拉取。旧版串行（一个下完才下一个），7 个高模共 ~100MB，
+       微信里前几个就把 90 秒窗口耗光，后面的 NPC 永远换不上 → 全是方块。
+       并行发起后各自回调，谁到谁换身，互不拖累。 */
+    var total=ids.length, done=0, ok=0;
+    if(!total){ if(onDone) onDone(0,0); return; }
+    ids.forEach(function(id){
       load(id, {}, function(t){
+        done++;
         if(t) ok++;
-        if(onProgress) onProgress(i, ids.length, id, !!t);
-        setTimeout(next, 0);
+        if(onProgress) onProgress(done, total, id, !!t);
+        if(done>=total && onDone) onDone(ok, total);
       });
-    }
-    next();
+    });
   }
 
   /* 保留旧导出，语义改为「把 obj 归一化到目标高度」的便捷函数 */
