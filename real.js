@@ -2755,20 +2755,41 @@ function init(opts){
     };
     /* 高精度资产：一律低模先进村，16MB 高模后台补载，失败静默回退。
        v10.2：youke.glb 在手机/微信里可能极慢甚至长时间挂起，绝不能挡住开场。 */
-    /* v10.3：微信/手机直接走低模，跳过 16MB 高模请求，避免「模型没加载」和网络挂起 */
-    var LITE = /MicroMessenger|wxwork|Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
-               || Math.min(window.innerWidth||9999, window.innerHeight||9999) < 600;
-    if(window.HD && !LITE){
+    /* v10.4：所有设备统一「低模秒进村 + 高模后台补上」。
+       纹理看门狗已保证 startWorld 不被 JPG 挂起阻塞；高模请求放后台，不挡开场。
+       微信里 XHR 可能挂起、完成回调不来，故加轮询兜底：只要模型已到（HD.has 为真）
+       就换身，不依赖回调。upgrade* 幂等，可安全重复调用。 */
+    if(window.HD){
       /* v5.1：全局启用顶点枢轴变形步态（无骨骼）。主角与所有 HD NPC 走 GPU 顶点
          变形；model_preview 预览页不调此开关，仍用 18 骨骨架，互不干扰。 */
       if(HD.useVertexDeform) HD.useVertexDeform(true);
       startWorld();
+      var NPC_IDS = ['xiaozhou','zhailao','apo','zhinv','mujiang','ranjiang'];
+      /* 轮询兜底：每 2 秒扫描一次，模型到达即换身，最多 90 秒（防止永久定时器）。
+         仅当主角与全部 NPC 都到位才提前收工；否则一直扫到超时，确保晚到的也能换上。 */
+      var hdTicks = 0;
+      var hdPoll = setInterval(function(){
+        hdTicks++;
+        if(hdTicks > 45){ clearInterval(hdPoll); return; }
+        try{
+          upgradePlayer();
+          var allHere = true;
+          NPC_IDS.forEach(function(hid){
+            var nid = (hid==='xiaozhou') ? 'guide' : hid;
+            if(HD.has(hid)) upgradeNPC(nid); else allHere = false;
+          });
+          if(window.REAL && REAL.hdReady && allHere){
+            document.dispatchEvent(new CustomEvent('hdload',{detail:{phase:'poll',ok:true}}));
+            clearInterval(hdPoll);
+          }
+        }catch(e){}
+      }, 2000);
+      /* prefetch 仍保留：正常网络下更快换身；挂起时由上面的轮询兜底 */
       HD.prefetch(['youke'], function(done,total,id,ok){
         document.dispatchEvent(new CustomEvent('hdload',{detail:{done:done,total:total,id:id,phase:'player',ok:ok}}));
       }, function(ok,total){
-        upgradePlayer();   // 高模到了：低模主角原地换成真人网格
-        /* 其余六人顺序补载：低模先站住，网格到了原地换身，不阻塞开场 */
-        HD.prefetch(['xiaozhou','zhailao','apo','zhinv','mujiang','ranjiang'], function(done,t2,id2,ok2){
+        upgradePlayer();
+        HD.prefetch(NPC_IDS, function(done,t2,id2,ok2){
           upgradeNPC(id2 === 'xiaozhou' ? 'guide' : id2);
           document.dispatchEvent(new CustomEvent('hdload',{detail:{done:done,total:t2,id:id2,phase:'npc',ok:ok2}}));
         });
