@@ -140,6 +140,56 @@
     box(.95, 1.9, .5, woodDark, W/2-.46, 1.0, -2.6);          // 衣柜
     box(.06,.16,.06, gold, W/2-.46, 1.0, -2.32);              // 柜钮
 
+    /* ---------- v10.5 民居陈设丰富：更像有人住的老屋 ---------- */
+    // 堂屋：八仙桌两侧太师椅 + 条案摆件 + 供果 + 牌位 candles
+    [-.95,.95].forEach(function(px){
+      box(.5, .09, .5, woodWarm, px, .62, -D/2+1.35);         // 椅面
+      box(.5, .62, .08, woodDark, px, .93, -D/2+1.62);         // 椅背
+      [-.19,.19].forEach(function(q){
+        box(.05,.55,.05, woodDark, px+q, .31, -D/2+1.35);
+      });
+    });
+    cyl(.10,.13,.14, gold, -.32, .88, -D/2+1.35, 12);         // 桌上香炉/摆件
+    box(.30,.05,.22, woodDark, .32, .85, -D/2+1.35);          // 桌上茶盘
+    cyl(.05,.06,.09, plaster, .24, .92, -D/2+1.35, 10);        // 茶碗
+    cyl(.05,.06,.09, plaster, .40, .92, -D/2+1.35, 10);
+    // 神龛供品：三碟供果 + 长明灯
+    [-.4,0,.4].forEach(function(px){
+      cyl(.11,.09,.05, gold, px, 1.53, -D/2+.52, 12);
+      cyl(.06,.06,.07, new THREE.MeshStandardMaterial({color:0x9a3326,roughness:.9}), px, 1.58, -D/2+.52, 8);
+    });
+    cyl(.07,.09,.12, gold, 0, 1.72, -D/2+.34, 10);            // 长明灯盏
+    // 堂屋板壁：挂一幅春联式竖轴 + 年画色块
+    [-W/2+.28, W/2-.28].forEach(function(px){
+      box(.02, 1.5, .34, red, px, 1.75, -D/2+1.9);
+      box(.025, 1.3, .26, paper, px+(px<0?.015:-.015), 1.75, -D/2+1.9);
+    });
+    // 火塘屋：柴垛 + 烤架 + 竹编靠椅 + 坛罐
+    var chaiMat = new THREE.MeshStandardMaterial({color:0x4a3524, roughness:.95});
+    for(var ci=0; ci<5; ci++){
+      var lg = cyl(.05,.06,.7, chaiMat, fireX-1.5, .12+ci*.035, -1.6+(ci%2)*.12, 6);
+      lg.rotation.z = Math.PI/2 + (ci%2?.06:-.06);
+      lg.rotation.y = .1*ci;
+    }
+    box(.9,.04,.5, iron, fireX, 1.05, fireZ+.05);             // 烤架横板
+    // 竹编矮靠椅（火塘边）
+    box(.7,.08,.7, woodWarm, fireX-1.35, .34, fireZ+.15);
+    box(.7,.7,.07, woodWarm, fireX-1.35, .68, fireZ+.48);
+    // 坛罐两只
+    cyl(.24,.20,.44, new THREE.MeshStandardMaterial({color:0x6B4A32,roughness:.85}), -W/2+.5, .24, -D/2+2.2, 10);
+    cyl(.20,.17,.36, new THREE.MeshStandardMaterial({color:0x4A4038,roughness:.9}), -W/2+.5, .20, -D/2+2.75, 10);
+    // 卧房：梳妆台 + 木箱 + 墙上织锦挂幅
+    box(1.0,.08,.42, woodWarm, bedX, .82, -2.4);             // 梳妆台面
+    box(.9,.7,.36, woodDark, bedX, .44, -2.4);                // 台体
+    box(.30,.36,.03, paper, bedX, 1.02, -2.6);                // 镜面（贴纸）
+    box(.7,.45,.5, woodWarm, bedX-.55, .24, -.1);             // 木箱
+    box(.72,.06,.52, woodDark, bedX-.55, .48, -.1);           // 箱盖
+    box(1.1,.9,.03, clothBed, W/2-.12, 1.9, -1.2);           // 墙上西兰卡普挂幅
+    // 堂屋地面蒲团两只
+    [-1.2,1.2].forEach(function(px){
+      cyl(.3,.32,.10, new THREE.MeshStandardMaterial({color:0x9a7b4f,roughness:1}), px, .06, -D/2+2.4, 12);
+    });
+
     /* ----------  spines / 小物件：竹篮、水缸、晾晒 ---------- */
     cyl(.22,.26,.34, woodWarm, -W/2+.5, .2, D/2-1.2, 9);      // 竹篮
     cyl(.30,.24,.5, stone, W/2-.6, .26, D/2-1.3, 12);         // 水缸
@@ -172,9 +222,25 @@
       doorPivot = pivot;
     }
 
-    /* ---------- 寨老：坐（ stands ）在火塘屋，可对话 ---------- */
-    var elder = figureFactory ? figureFactory({coat:0x4a4034, coat2:0x393127, skin:0xbe9270, hair:0x2b2119, belt:0x241f19, trim:0x8a6a3c}) : null;
+    /* ---------- 寨老：站在火塘屋，可对话 ----------
+       v10.5：把原先守在民居门口的寨老「搬进屋里」。优先用传入的高模本体
+       （cfg.elderObject，来自村庄的高精度寨老），没有才回退程序化低模。 */
+    var elder = cfg.elderObject || (figureFactory ? figureFactory({coat:0x4a4034, coat2:0x393127, skin:0xbe9270, hair:0x2b2119, belt:0x241f19, trim:0x8a6a3c}) : null);
     if(elder){
+      /* 高模本体是别人场景里的对象：clone 一份，避免把室外寨老搬走后原处空掉。 */
+      if(cfg.elderObject && elder.clone) elder = elder.clone(true);
+      /* 归一化到与屋内低模相当的高度（约 1.78m），脚底贴地 */
+      if(cfg.elderObject){
+        try{
+          elder.updateMatrixWorld(true);
+          var bb = new THREE.Box3().setFromObject(elder), sz = new THREE.Vector3();
+          bb.getSize(sz);
+          if(sz.y>0.01) elder.scale.multiplyScalar(1.78/sz.y);
+          elder.updateMatrixWorld(true);
+          bb = new THREE.Box3().setFromObject(elder);
+          elder.position.y -= bb.min.y;   // 脚底落到 y=0（下面再整体抬到 .04）
+        }catch(e){}
+      }
       elder.position.set(fireX+.15, .04, fireZ+1.0);
       elder.rotation.y = Math.PI;                              // 面朝火塘（背对门）
       if(elder.userData && elder.userData.a1) elder.userData.a1.rotation.x = -.7;
@@ -217,6 +283,24 @@
              get openNow(){ return Math.abs(doorState.target-DOOR_OPEN)<.01; } },
       tick:tick,
       elder:elder,
+      /* v10.5：高模寨老晚到时替换室内低模（室外寨老搬进屋）。传入已实例化的 THREE 对象。 */
+      attachElder:function(obj){
+        if(!obj || !root) return false;
+        var use=obj;
+        if(obj.clone) use=obj.clone(true);
+        try{
+          use.updateMatrixWorld(true);
+          var bb=new THREE.Box3().setFromObject(use), sz=new THREE.Vector3(); bb.getSize(sz);
+          if(sz.y>0.01) use.scale.multiplyScalar(1.78/sz.y);
+          use.updateMatrixWorld(true); bb=new THREE.Box3().setFromObject(use);
+          use.position.y -= bb.min.y;
+        }catch(e){}
+        use.position.x=fireX+.15; use.position.z=fireZ+1.0;
+        use.position.y+=.04; use.rotation.y=Math.PI;
+        if(elder && elder.parent) elder.parent.remove(elder);
+        root.add(use); elder=use;
+        return true;
+      },
       dims:{W:W,D:D,H:H,doorW:doorW,doorH:doorH}
     };
   }
