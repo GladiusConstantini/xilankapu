@@ -575,7 +575,8 @@ function buildVillage(){
   scene.add(sun);
   scene.add(new THREE.AmbientLight(0xADB9C0, .80));
   scene.add(new THREE.HemisphereLight(0xC0CAD0, 0x3A3E36, .70));
-  scene.add(skyDome());
+  WX.skyMesh = skyDome();
+  scene.add(WX.skyMesh);
 
   var g = RW.terrain(130, 170, groundH);
   scene.add(g);
@@ -1051,6 +1052,9 @@ function buildVillage(){
     {id:'nightBloom', x:-5.5, y:groundY(-5.5,-22.5)+1.7, z:-22.5, label:'后坡 · 夜花台', kind:'spot', icon:'✿', spot:true},
     {id:'ferry', x:26.6, y:RW.dockTop()+1.7, z:1.0, label:'酉溪 · 对岸码头', kind:'spot', icon:'⚓', spot:true}
   ];
+  /* v10.5：寨老已「搬进」民居火塘屋（室内换成真人高模），室外主房门口不再站寨老 */
+  if(npcGrps.zhailao && npcGrps.zhailao.grp) npcGrps.zhailao.grp.visible = false;
+  anchors = anchors.filter(function(a){ return a.id !== 'zhailao'; });
   /* v3.7：室内锚点不再并入村寨——进屋走转场，室内锚点由 homeView.anchors 在进入时切换 */
 
   /* 新地标挡住路的地方要给碰撞，否则人从井架和织机里穿过去 */
@@ -1444,7 +1448,8 @@ var WX = {
   fogBase:0.0125, t:0, cloud:0
 };
 function initWeather(sc){
-  var N = 2400;
+  /* v10.5：更细密的酉阳细雨——数量增加、雨丝更细、层次更自然 */
+  var N = 3400;
   var pos = new Float32Array(N*3), sp = new Float32Array(N);
   for(var i=0;i<N;i++){
     pos[i*3]   = (Math.random()-.5)*44;
@@ -1455,7 +1460,7 @@ function initWeather(sc){
   var g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos,3));
   var m = new THREE.PointsMaterial({
-    color:0xD2DEE4, size:.038, transparent:true, opacity:.34,
+    color:0xE2ECF2, size:.030, transparent:true, opacity:.42,
     depthWrite:false, sizeAttenuation:true
   });
   var p = new THREE.Points(g,m);
@@ -1470,6 +1475,19 @@ function setWeather(mode){
   if(WX.rain) WX.rain.visible = (mode==='drizzle');
   if(mode==='drizzle'){ WX.fogBase = .0125; }
   else if(mode==='fog'){ WX.fogBase = .026; }
+  else if(mode==='clear'){
+    /* v10.5：雨过天晴——雾散、天蓝、暖阳回归 */
+    WX.fogBase = .006;
+    if(scene && scene.fog && scene.fog.color) scene.fog.color.setHex(0xCFD8D8);
+    if(sun){ sun.color.setHex(0xFFEBC8); WX.sunBase = 1.95; }
+    if(WX.skyMesh && WX.skyMesh.material && WX.skyMesh.material.uniforms){
+      var u = WX.skyMesh.material.uniforms;
+      if(u.top) u.top.value.setHex(0x4E7BA8);
+      if(u.mid) u.mid.value.setHex(0x9CC0D2);
+      if(u.bot) u.bot.value.setHex(0xDCE6DC);
+      if(u.sunColor) u.sunColor.value.setHex(0xFFE9BC);
+    }
+  }
   else { WX.fogBase = .010; }   // overcast
 }
 function tickWeather(dt){
@@ -2724,7 +2742,9 @@ function init(opts){
     /* v3.4 土家民居室内：门可开、寨老迁入。独立场景，复用室内相机通道 */
     if(window.HOME && window.HOME.build){
       try{
-        homeView = window.HOME.build(THREE, RW, figure);
+        /* v10.5：把寨老搬进民居——构建室内时若高模已到位，直接用寨老真人网格替换低模 */
+        var elderObj = (window.HD && HD.has('zhailao')) ? HD.instance('zhailao', {gait:false}) : null;
+        homeView = window.HOME.build(THREE, RW, figure, elderObj ? {elderObject:elderObj} : null);
         homeScene = homeView.scene;
       }catch(e){ homeView = null; homeScene = null; if(window.console) console.warn('HOME build failed', e); }
     }
@@ -2767,7 +2787,7 @@ function init(opts){
       var NPC_IDS = ['xiaozhou','zhailao','apo','zhinv','mujiang','ranjiang'];
       /* 轮询兜底：每 2 秒扫描一次，模型到达即换身，最多 90 秒（防止永久定时器）。
          仅当主角与全部 NPC 都到位才提前收工；否则一直扫到超时，确保晚到的也能换上。 */
-      var hdTicks = 0;
+      var hdTicks = 0, homeElderDone = false;
       var hdPoll = setInterval(function(){
         hdTicks++;
         if(hdTicks > 45){ clearInterval(hdPoll); return; }
@@ -2778,6 +2798,10 @@ function init(opts){
             var nid = (hid==='xiaozhou') ? 'guide' : hid;
             if(HD.has(hid)) upgradeNPC(nid); else allHere = false;
           });
+          /* v10.5：寨老高模到位后，把室外那位「搬进」民居火塘屋，替换室内低模 */
+          if(!homeElderDone && homeView && homeView.attachElder && HD.has('zhailao')){
+            try{ homeElderDone = !!homeView.attachElder(HD.instance('zhailao', {gait:false})); }catch(e){}
+          }
           if(window.REAL && REAL.hdReady && allHere){
             document.dispatchEvent(new CustomEvent('hdload',{detail:{phase:'poll',ok:true}}));
             clearInterval(hdPoll);
@@ -2918,7 +2942,8 @@ function exitHome(){
   village.add(playerPivot);
   playerPivot.visible = true;
   playerPivot.position.set(player.x, player.y, player.z);
-  if(npcGrps.zhailao && npcGrps.zhailao.grp) npcGrps.zhailao.grp.visible = true;  // 恢复室外寨老
+  /* v10.5：寨老已搬进屋，出屋后室外仍不站寨老（保持隐藏） */
+  if(npcGrps.zhailao && npcGrps.zhailao.grp) npcGrps.zhailao.grp.visible = false;
   yaw = 0; pitch = .12; dist = 5.6;
   placeCam(1);
   mapDraw();
@@ -2979,6 +3004,14 @@ return {
   upgradePlayer:upgradePlayer,
   get npcGrps(){ return npcGrps; },
   get npcReady(){ return Object.keys(npcGrps).filter(function(k){ return !!npcGrps[k].hd; }); },
+  /* v10.5 验收探针：室内寨老是否为真人高模 */
+  get homeElderInfo(){
+    if(!homeView || !homeScene) return null;
+    var verts=0, meshes=0;
+    /* 只统计「人物」层面的顶点：整个室内场景若含真人高模，顶点数会上万（低模陈设合计仅数千） */
+    try{ homeScene.traverse(function(o){ if(o.isMesh&&o.geometry&&o.geometry.attributes&&o.geometry.attributes.position){ verts+=o.geometry.attributes.position.count; meshes++; } }); }catch(e){}
+    return {totalVerts:verts, totalMeshes:meshes, hasHDCharacter:verts>12000};
+  },
   get spotCount(){ return spotCount(); },
   keysState:function(){ return {w:!!keys['w'], a:!!keys['a'], s:!!keys['s'], d:!!keys['d']}; },
   canWalk:function(x,z){ return walkable(x,z); },
