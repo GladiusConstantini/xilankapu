@@ -2666,7 +2666,13 @@ function setShadowSize(n){
 function degrade(){
   fpsWatch.tier++;
   var r = renderer;
-  if(fpsWatch.tier === 1){ r.setPixelRatio(1.25); setShadowSize(2048); resize(); }
+  /* v10.7：只降不升。触屏 init 已从 DPR1/无阴影起步，旧逻辑第 1 级把 DPR 拉回 1.25
+     反而更卡；这里按当前档位继续往下走，绝不低于初始配置。 */
+  var TOUCH = ('ontouchstart' in window) || (navigator.maxTouchPoints||0) > 0;
+  if(fpsWatch.tier === 1){
+    if(!TOUCH) r.setPixelRatio(1.25);
+    setShadowSize(2048); resize();
+  }
   else if(fpsWatch.tier === 2){ r.setPixelRatio(1); setShadowSize(1024); resize(); }
   else if(fpsWatch.tier === 3 && r.shadowMap.enabled){ r.shadowMap.enabled = false; }
 }
@@ -2708,13 +2714,17 @@ function loop(){
 /* ---------- 对外 ---------- */
 function init(opts){
   var host = opts.host;
-  renderer = new THREE.WebGLRenderer({antialias:true});
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio||1));
+  /* v10.7：触屏（微信/手机）一开始就按低负载起步，别等 2.5 秒均值掉帧才逐级降——
+     7 个高模若在 DPR2 + 阴影下同时进场，头几秒会卡到 5 帧，摇杆几乎失灵。
+     桌面保持原画质不变。 */
+  var TOUCH = ('ontouchstart' in window) || (navigator.maxTouchPoints||0) > 0;
+  renderer = new THREE.WebGLRenderer({antialias:!TOUCH});
+  renderer.setPixelRatio(TOUCH ? 1 : Math.min(2, window.devicePixelRatio||1));
   renderer.setSize(1,1,false);
   renderer.domElement.style.width='100%';
   renderer.domElement.style.height='100%';
   renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !TOUCH;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;      // 场景静止 → 不重烘，由 loop 按位移触发
   renderer.shadowMap.needsUpdate = true;
@@ -2780,6 +2790,16 @@ function init(opts){
        微信里 XHR 可能挂起、完成回调不来，故加轮询兜底：只要模型已到（HD.has 为真）
        就换身，不依赖回调。upgrade* 幂等，可安全重复调用。 */
     if(window.HD){
+      /* v10.7：手机/微信默认用减面高模（~11万三角，3-4MB），桌面用原高模（50万三角，15MB）。
+         原高模 7×50万=350万三角 + 阴影 + DPR2 在微信里掉到 5 帧、摇杆几乎不动。
+         ?hi=1 可在手机强制原高模；?lo=1 可在桌面强制减面，便于对比。减面模型保留
+         原贴图/UV 与体型轮廓，观感几乎一致，只是顶点少、加载与渲染都轻。 */
+      var TOUCHDEV = ('ontouchstart' in window) || (navigator.maxTouchPoints||0) > 0;
+      var wantHi = /(?:^|[?&])hi=1(?:&|$)/.test(location.search);
+      var wantLo = /(?:^|[?&])lo=1(?:&|$)/.test(location.search);
+      if((TOUCHDEV && !wantHi) || wantLo){
+        if(HD.base) HD.base('assets/models_lo/');
+      }
       /* v5.1：全局启用顶点枢轴变形步态（无骨骼）。主角与所有 HD NPC 走 GPU 顶点
          变形；model_preview 预览页不调此开关，仍用 18 骨骨架，互不干扰。 */
       if(HD.useVertexDeform) HD.useVertexDeform(true);
