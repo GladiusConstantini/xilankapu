@@ -1052,9 +1052,10 @@ function buildVillage(){
     {id:'nightBloom', x:-5.5, y:groundY(-5.5,-22.5)+1.7, z:-22.5, label:'后坡 · 夜花台', kind:'spot', icon:'✿', spot:true},
     {id:'ferry', x:26.6, y:RW.dockTop()+1.7, z:1.0, label:'酉溪 · 对岸码头', kind:'spot', icon:'⚓', spot:true}
   ];
-  /* v10.5：寨老已「搬进」民居火塘屋（室内换成真人高模），室外主房门口不再站寨老 */
-  if(npcGrps.zhailao && npcGrps.zhailao.grp) npcGrps.zhailao.grp.visible = false;
-  anchors = anchors.filter(function(a){ return a.id !== 'zhailao'; });
+  /* v10.8：寨老同时保留在主房门口与室内火塘屋。
+     v10.5 把室外那位直接隐藏并从 anchors 移除，玩家回村后以为寨老消失；
+     这里恢复室外可见与对话锚点，室内仍是独立的真人高模副本。 */
+  if(npcGrps.zhailao && npcGrps.zhailao.grp) npcGrps.zhailao.grp.visible = true;
   /* v3.7：室内锚点不再并入村寨——进屋走转场，室内锚点由 homeView.anchors 在进入时切换 */
 
   /* 新地标挡住路的地方要给碰撞，否则人从井架和织机里穿过去 */
@@ -2950,7 +2951,7 @@ function enterHome(){
   playerPivot.position.set(player.x, 0, player.z);
   yaw = Math.PI; pitch = .10; dist = 4.2;                       // 面向屋内（神龛/堂屋）
   placeCam(1);
-  if(npcGrps.zhailao && npcGrps.zhailao.grp) npcGrps.zhailao.grp.visible = false; // 室外寨老收起
+  /* v10.8：进屋后村场景不渲染，室外寨老无需隐藏。 */
   mapDraw();
   return true;
 }
@@ -2966,8 +2967,8 @@ function exitHome(){
   village.add(playerPivot);
   playerPivot.visible = true;
   playerPivot.position.set(player.x, player.y, player.z);
-  /* v10.5：寨老已搬进屋，出屋后室外仍不站寨老（保持隐藏） */
-  if(npcGrps.zhailao && npcGrps.zhailao.grp) npcGrps.zhailao.grp.visible = false;
+  /* v10.8：室外寨老恢复常驻，回村后主房门口仍可对话。 */
+  if(npcGrps.zhailao && npcGrps.zhailao.grp) npcGrps.zhailao.grp.visible = true;
   yaw = 0; pitch = .12; dist = 5.6;
   placeCam(1);
   mapDraw();
@@ -3028,13 +3029,20 @@ return {
   upgradePlayer:upgradePlayer,
   get npcGrps(){ return npcGrps; },
   get npcReady(){ return Object.keys(npcGrps).filter(function(k){ return !!npcGrps[k].hd; }); },
-  /* v10.5 验收探针：室内寨老是否为真人高模 */
+  /* v10.8 验收探针：按 hdId 精确识别室内寨老，不再把进屋后的玩家高模误算进去 */
   get homeElderInfo(){
     if(!homeView || !homeScene) return null;
-    var verts=0, meshes=0;
-    /* 只统计「人物」层面的顶点：整个室内场景若含真人高模，顶点数会上万（低模陈设合计仅数千） */
-    try{ homeScene.traverse(function(o){ if(o.isMesh&&o.geometry&&o.geometry.attributes&&o.geometry.attributes.position){ verts+=o.geometry.attributes.position.count; meshes++; } }); }catch(e){}
-    return {totalVerts:verts, totalMeshes:meshes, hasHDCharacter:verts>12000};
+    var verts=0, meshes=0, elder=null;
+    try{
+      homeScene.traverse(function(o){
+        if(!elder && o.userData && o.userData.hdId==='zhailao') elder=o;
+        if(o.isMesh && o.geometry && o.geometry.attributes && o.geometry.attributes.position){
+          verts+=o.geometry.attributes.position.count; meshes++;
+        }
+      });
+    }catch(e){}
+    return {totalVerts:verts, totalMeshes:meshes,
+            hasHDCharacter:!!elder, elderVisible:!!(elder && elder.visible !== false)};
   },
   get spotCount(){ return spotCount(); },
   keysState:function(){ return {w:!!keys['w'], a:!!keys['a'], s:!!keys['s'], d:!!keys['d']}; },
