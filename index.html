@@ -1420,17 +1420,17 @@ body.land #spotcard button{padding:5px 11px;font-size:11px;min-height:30px}
 })();
 </script>
 <script src="three.min.js"></script>
-<script src="fx.js?v=10.5"></script>
+<script src="fx.js?v=10.6"></script>
 <script src="ginkgo_v2.js"></script>
-<script src="rw.js?v=10.5"></script>
+<script src="rw.js?v=10.6"></script>
 <script src="hall_detail.js"></script>
-<script src="hdchars.js?v=10.5"></script>
-<script src="home.js?v=10.5"></script>
-<script src="real.js?v=10.5"></script>
-<script src="weave.js?v=10.5"></script>
-<script src="myth.js?v=10.5"></script>
-<script src="ending.js?v=10.5"></script>
-<script src="audio.js?v=10.5"></script>
+<script src="hdchars.js?v=10.6"></script>
+<script src="home.js?v=10.6"></script>
+<script src="real.js?v=10.6"></script>
+<script src="weave.js?v=10.6"></script>
+<script src="myth.js?v=10.6"></script>
+<script src="ending.js?v=10.6"></script>
+<script src="audio.js?v=10.6"></script>
 <script>
 (function(){
 'use strict';
@@ -1482,17 +1482,11 @@ function onStoryDone(){
   if(window.REAL && REAL.setHallLight){ REAL.setHallLight(true); syncLightChip(); }
   setHint(freeHint());
   setGoal(freeGoalText(), null);
-  /* 等演出层的壳淡完再落收束句，避免对话框被 9000 层的残影盖住 */
+  /* v10.6：故事讲完不再直接出馆——先弹出「落梭」结局抉择窗，留在展厅。
+     五面锦各要一块纹样解锁；玩家收手时才由白果花织锦送回村寨自由探索。 */
   setTimeout(function(){
-    say('展厅','九段话落下去，展厅安静下来。<span class="qm">出了这道门就没有展签了——得自己走，自己问。村里那些线和花样，如今看得见来历了。</span>',
-      function(){
-        /* 同一幅白果花织锦落下，把人送回青石板街：自由探索从村口开始 */
-        UI.weaveCurtain(function(){
-          REAL.exitHall(); buildLabels();
-          setHint(freeHint());
-          setGoal(freeGoalText(), null);
-        });
-      });
+    say('展厅','九段话落下去，展厅安静下来。<span class="qm">中央那幅白果花锦还摊着。落梭之前，先看看哪一面锦，是你如今翻得动的。</span>',
+      function(){ UI.offerEndings({afterStory:true}); });
   }, 950);
 }
 function startStory(){
@@ -1800,51 +1794,8 @@ function onAnchor(id){
     return;
   }
   if(id==='case'){
-    /* v7.0：神话演绎（RPG Maker 式对话演出）→ 结局抉择窗。
-       抉择不再全部放开：五面锦各自要一块纹样才解锁，锁着的直接标出缺哪一块；
-       第六面「空白」是隐藏结局，不在这里出现——要集齐纹样回展馆织机处。 */
-    function offerEndings(){
-      if(UI.mode!=='play') return;
-      var rows = (window.ENDING ? ENDING.table() : []).filter(function(r){ return !r.hidden; });
-      if(!rows.length){
-        /* 兜底：结局层没加载时退回旧的全部放开 */
-        sayOpts('展柜 · 白果花锦', '玻璃很凉。锦面上是一朵白果花——寅时开，卯时谢。', [
-          {t:'让她成为「为美献身」的姑娘', fn:function(){ UI.showEnding('killed'); }},
-          {t:'划掉那个名字，还她一个普通人', fn:function(){ UI.showEnding('obscure'); }},
-          {t:'说她化成了阳雀鸟', fn:function(){ UI.showEnding('bird'); }},
-          {t:'把她写回锦心与展签', fn:function(){ UI.showEnding('symbol'); }},
-          {t:'什么也不写，留给下一个人', fn:function(){ UI.showEnding('refuse'); }}
-        ]);
-        return;
-      }
-      var opened = rows.filter(function(r){ return r.ok; }).length;
-      var items = rows.map(function(r){
-        return {
-          t: r.title,
-          sub: r.source + '　第 ' + r.no + ' 面',
-          ok: r.ok,
-          done: r.played,
-          tag: r.ok ? (r.played ? '已看过' : '可落梭') : ('缺 · ' + r.need),
-          fn: function(){ UI.showEnding(r.k); }
-        };
-      });
-      MYTH.choose({
-        kicker: '落 梭',
-        title: '这块锦背面写谁',
-        hint: '↑↓ 选择 · Enter 落梭 · 数字键直选',
-        text: '玻璃很凉。锦面上是一朵白果花——寅时开，卯时谢。你把手指按上去，掌心底下是一行没有署名的纬线。'
-          + '<span style="display:inline-block;margin-top:8px;color:#8f8a7e;font-size:12px">'
-          + '这五面锦，每一面都要你在村里拾到对应的一块纹样，才翻得动。你已经拾得 '
-          + (window.ENDING ? ENDING.progress().got : 0) + ' 块。（' + opened + ' / ' + rows.length + ' 面可落梭）'
-          + '</span>',
-        items: items,
-        cancel: '（收回手）'
-      }, function(){
-        setHint('你把手指从玻璃上收回来。<span class="qm">还差的那几块纹样，村里有得找。</span>');
-      });
-    }
-    /* v10.0：故事已在进馆时讲完，展柜此后只负责「落梭」 */
-    offerEndings();
+    /* v10.6：结局抉择窗抽成全局函数，故事讲完与主动点展柜共用同一套「纹样解锁」逻辑 */
+    UI.offerEndings();
     return;
   }
   if(id==='label'){
@@ -2499,6 +2450,62 @@ UI.sinkToWeave = function(){
     document.getElementById('weave').classList.add('on');
     document.getElementById('map').classList.remove('on');
     WEAVE.init(document.getElementById('weave'));
+  });
+};
+
+/* v10.6：结局抉择窗（五面锦各自要一块纹样解锁，锁着的标出缺哪块）。
+   opts.afterStory=true 表示这是故事刚讲完弹出的——取消时给出「出馆自由探索」的去处；
+   主动点展柜时取消则只收手。两种来源共用同一套纹样解锁表。 */
+UI.offerEndings = function(opts){
+  opts = opts || {};
+  if(UI.mode!=='play') return;
+  var rows = (window.ENDING ? ENDING.table() : []).filter(function(r){ return !r.hidden; });
+  if(!rows.length){
+    sayOpts('展柜 · 白果花锦', '玻璃很凉。锦面上是一朵白果花——寅时开，卯时谢。', [
+      {t:'让她成为「为美献身」的姑娘', fn:function(){ UI.showEnding('killed'); }},
+      {t:'划掉那个名字，还她一个普通人', fn:function(){ UI.showEnding('obscure'); }},
+      {t:'说她化成了阳雀鸟', fn:function(){ UI.showEnding('bird'); }},
+      {t:'把她写回锦心与展签', fn:function(){ UI.showEnding('symbol'); }},
+      {t:'什么也不写，留给下一个人', fn:function(){ UI.showEnding('refuse'); }}
+    ]);
+    return;
+  }
+  var opened = rows.filter(function(r){ return r.ok; }).length;
+  var items = rows.map(function(r){
+    return {
+      t: r.title,
+      sub: r.source + '　第 ' + r.no + ' 面',
+      ok: r.ok,
+      done: r.played,
+      tag: r.ok ? (r.played ? '已看过' : '可落梭') : ('缺 · ' + r.need),
+      fn: function(){ UI.showEnding(r.k); }
+    };
+  });
+  var lead = opts.afterStory
+    ? '九段话讲完了。展厅中央那幅白果花锦还摊着，掌心底下是一行没有署名的纬线——落哪一梭，由你定。'
+    : '玻璃很凉。锦面上是一朵白果花——寅时开，卯时谢。你把手指按上去，掌心底下是一行没有署名的纬线。';
+  MYTH.choose({
+    kicker: '落 梭',
+    title: '这块锦背面写谁',
+    hint: '↑↓ 选择 · Enter 落梭 · 数字键直选',
+    text: lead
+      + '<span style="display:inline-block;margin-top:8px;color:#8f8a7e;font-size:12px">'
+      + '这五面锦，每一面都要你在村里拾到对应的一块纹样，才翻得动。你已经拾得 '
+      + (window.ENDING ? ENDING.progress().got : 0) + ' 块。（' + opened + ' / ' + rows.length + ' 面可落梭）'
+      + (opened === 0 ? '<br>还没有一块能翻——先出馆，去村里把纹样拾起来。' : '')
+      + '</span>',
+    items: items,
+    cancel: opts.afterStory ? '（先出馆，去村里找纹样）' : '（收回手）'
+  }, function(){
+    if(opts.afterStory){
+      /* 故事后不直接出馆；玩家主动收手时才用白果花织锦送回村寨 */
+      UI.weaveCurtain(function(){
+        REAL.exitHall(); buildLabels();
+        setHint(freeHint()); setGoal(freeGoalText(), null);
+      });
+    } else {
+      setHint('你把手指从玻璃上收回来。<span class="qm">还差的那几块纹样，村里有得找。</span>');
+    }
   });
 };
 
