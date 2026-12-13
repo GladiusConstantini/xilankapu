@@ -130,6 +130,26 @@ body{font-family:var(--sans);color:var(--paper);-webkit-font-smoothing:antialias
 #intro .load.on{opacity:1}
 #intro .load i{display:block;height:100%;width:40%;background:var(--gold);animation:loadrun 1.15s ease-in-out infinite}
 @keyframes loadrun{0%{transform:translateX(-110%)}100%{transform:translateX(360%)}}
+/* v10.5：点「进村」后、3D 建模加载期间显示玩法介绍，覆盖等待时间 */
+#loadGuide{position:absolute;inset:0;z-index:8;background:rgba(7,7,6,.97);overflow:auto;
+  display:flex;flex-direction:column;justify-content:center;padding:clamp(18px,4vh,52px) clamp(22px,6vw,90px);
+  opacity:0;visibility:hidden;transition:opacity .4s var(--ease),visibility .4s}
+#loadGuide.on{opacity:1;visibility:visible}
+#loadGuide .lgWrap{width:min(860px,100%);margin:0 auto}
+#loadGuide .lgTop{display:flex;align-items:baseline;gap:14px;border-bottom:1px solid var(--line2);padding-bottom:12px;margin-bottom:18px;flex-wrap:wrap}
+#loadGuide .lgTop b{font-family:var(--serif);font-size:clamp(20px,3.2vw,30px);font-weight:500;color:var(--paper);letter-spacing:.08em}
+#loadGuide .lgTop em{font-style:normal;font-size:10px;letter-spacing:.28em;color:var(--gold)}
+#loadGuide .lgTop s{margin-left:auto;text-decoration:none;font-size:10px;letter-spacing:.18em;color:var(--paper3)}
+#loadGuide .lgGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 30px}
+#loadGuide .lgSec{margin:0 0 12px}
+#loadGuide .lgSec h4{margin:0 0 6px;font-size:11px;letter-spacing:.22em;color:var(--gold-lt);font-weight:500}
+#loadGuide .lgSec p,#loadGuide .lgSec div{font-size:clamp(11px,1.35vw,13px);line-height:1.85;color:var(--paper2);margin:0}
+#loadGuide .lgSec b{color:var(--paper);font-weight:500}
+#loadGuide .lgSec i{font-style:normal;color:var(--gold)}
+#loadGuide .lgFoot{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#loadGuide .lgFoot .load{flex:0 0 132px;margin-top:0}
+#loadGuide .lgFoot span{font-size:11px;letter-spacing:.14em;color:var(--paper3)}
+@media(max-width:720px){#loadGuide .lgGrid{grid-template-columns:1fr;gap:2px}}
 #intro .cr{font-size:10px;letter-spacing:.1em;color:#55524A;margin-top:26px;line-height:2;max-width:54ch}
 
 /* ---------- 开机动画：一匹布被织出来 ---------- */
@@ -1132,6 +1152,32 @@ body.land #spotcard button{padding:5px 11px;font-size:11px;min-height:30px}
 </div>
 
 <div id="intro">
+  <div id="loadGuide" aria-hidden="true">
+    <div class="lgWrap">
+      <div class="lgTop"><b>游玩指南</b><em>FIELD GUIDE · 西兰卡普</em><s>走进村寨之前，请先读这一页</s></div>
+      <div class="lgGrid">
+        <div class="lgSec">
+          <h4>基本玩法 · 操作</h4>
+          <p><b>电脑</b>：<i>W A S D</i> 走动 · <i>拖动</i> 转视角 · <i>E</i> 交互 · <i>R</i> 走/跑 · <i>B</i> 背包 · <i>G</i> 巡览 · <i>V</i> 切换视角。</p>
+          <p><b>手机</b>：左手摇杆走动 · 右手拖动转视角 · 点发光标签交互；横屏视野更佳。</p>
+        </div>
+        <div class="lgSec">
+          <h4>基本玩法 · 流程</h4>
+          <p>从村口石桥进村，沿青石板街走到广场，<b>进展厅点中央展柜</b>，听小周把西兰的九段故事讲完。</p>
+          <p>讲完后全村开放：和村民深聊、走遍各处，拾起散落的<b>七块纹样</b>，回展柜「落梭」解锁结局。</p>
+        </div>
+        <div class="lgSec">
+          <h4>七块纹样</h4>
+          <p>阳雀 · 四十八勾 · 白虎 · 台台花 · 老鼠嫁女 · 椅子花 · 万字流水。<b>集齐全部</b>，回展厅织机处可触发隐藏结局。</p>
+        </div>
+        <div class="lgSec">
+          <h4>注意事项</h4>
+          <p>进度自动保存，刷新不丢；故事讲完前村民只作日常问候。微信 / QQ 内请点右上角「···」→「在浏览器打开」以横屏游玩。首次加载模型约需十几秒，请稍候。</p>
+        </div>
+      </div>
+      <div class="lgFoot"><div class="load" id="loadGuideBar"><i></i></div><span>正在铺开酉阳的雨……</span></div>
+    </div>
+  </div>
   <div class="col">
     <div class="k">土家织锦 · 通经断纬</div>
     <h2>西兰之死</h2>
@@ -1374,16 +1420,17 @@ body.land #spotcard button{padding:5px 11px;font-size:11px;min-height:30px}
 })();
 </script>
 <script src="three.min.js"></script>
-<script src="fx.js?v=10.4"></script>
+<script src="fx.js?v=10.5"></script>
 <script src="ginkgo_v2.js"></script>
-<script src="rw.js?v=10.4"></script>
+<script src="rw.js?v=10.5"></script>
 <script src="hall_detail.js"></script>
-<script src="hdchars.js?v=10.4"></script>
-<script src="home.js?v=10.4"></script>
-<script src="real.js?v=10.4"></script>
-<script src="weave.js?v=10.4"></script>
-<script src="myth.js?v=10.4"></script>
-<script src="ending.js?v=10.4"></script>
+<script src="hdchars.js?v=10.5"></script>
+<script src="home.js?v=10.5"></script>
+<script src="real.js?v=10.5"></script>
+<script src="weave.js?v=10.5"></script>
+<script src="myth.js?v=10.5"></script>
+<script src="ending.js?v=10.5"></script>
+<script src="audio.js?v=10.5"></script>
 <script>
 (function(){
 'use strict';
@@ -1429,6 +1476,9 @@ function freeHint(){
 }
 function onStoryDone(){
   UI.storyDone = true; storyWrite();
+  /* v10.5：故事讲完，酉阳的雨渐渐停下、天空放晴；音乐转明亮 */
+  if(window.AUDIO && AUDIO.clearSky) AUDIO.clearSky();
+  if(window.REAL && REAL.setWeather) REAL.setWeather('clear');
   if(window.REAL && REAL.setHallLight){ REAL.setHallLight(true); syncLightChip(); }
   setHint(freeHint());
   setGoal(freeGoalText(), null);
@@ -2360,9 +2410,9 @@ UI.sinkToHall = function(){
     REAL.enterHall();
     buildLabels();
     if(!UI.storyDone){
-      setHint('白果花锦织成了，你走进展厅。<span class="qm">灯一盏盏暗下去，身后有人开始讲那个故事。</span>');
-      setGoal('听小周把西兰的故事讲完', null);
-      setTimeout(startStory, 700);      // 等织锦幕淡出，演出层才不被压住
+      /* v10.5：不再一进展馆就自动播放——把神话演绎交给玩家主动点击中央展柜（白果花锦） */
+      setHint('白果花锦织成了，你走进展厅。<span class="qm">走近中央那块锦，按 E 或点它，小周就会开口讲西兰的故事。</span>');
+      setGoal('点中央展柜的白果花锦，听故事', 'case');
     } else if(REAL.hallLightOn){
       setHint('灯还亮着。展柜在中间。<b>点展柜</b>，或先看展板。');
       setGoal(freeGoalText(), null);
@@ -2754,15 +2804,24 @@ function __startExploration(){
   var btn = document.getElementById('goBtn');
   if(btn){ btn.disabled = true; btn.textContent = '正在进村'; }
   document.getElementById('introLoad').classList.add('on');
+  /* v10.5：点进村后先亮出玩法介绍，覆盖建模加载的等待时间 */
+  var lg = document.getElementById('loadGuide');
+  if(lg){ lg.classList.add('on'); lg.setAttribute('aria-hidden','false'); }
   var t0 = Date.now();
   var entered = false, watchdog = null;
+  /* 音频须由用户手势触发：在这里启动背景音乐与雨声 */
+  if(window.AUDIO && AUDIO.start) AUDIO.start();
 
   function showWorld(){
     if(entered) return; entered = true;
     if(watchdog) clearTimeout(watchdog);
-    // 至少留 0.8 秒，让加载条走完，不要闪一下黑屏
-    var wait = Math.max(0, 800 - (Date.now() - t0));
+    /* v10.5：让玩法介绍至少停留 3.6 秒再进村，真正覆盖加载时间；
+       若加载本就很慢，则加载完立即进村，不再额外拖时间。 */
+    var minStay = 3600 - (Date.now() - t0);
+    var wait = Math.max(0, minStay);
     setTimeout(function(){
+      var lg2 = document.getElementById('loadGuide');
+      if(lg2){ lg2.classList.remove('on'); lg2.setAttribute('aria-hidden','true'); }
       UI.mode = 'play';
       var fr=document.getElementById('introFrame');
       if(fr){ setTimeout(function(){ try{ fr.remove(); }catch(e){} }, 1000); }
@@ -2812,6 +2871,7 @@ function __startExploration(){
     if(watchdog) clearTimeout(watchdog);
     window.__entering = false;
     var l=document.getElementById('introLoad'); if(l) l.classList.remove('on');
+    var lg3=document.getElementById('loadGuide'); if(lg3){ lg3.classList.remove('on'); lg3.setAttribute('aria-hidden','true'); }
     if(btn){ btn.disabled = false; btn.textContent = '重试进入'; }
     if(window.console) console.error('[启动失败]', e);
     try{ setHint('当前浏览器无法启用 3D 场景（WebGL 不可用或被拦截），请换用系统浏览器打开。'); }catch(_){}
