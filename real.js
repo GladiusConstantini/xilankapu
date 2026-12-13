@@ -2785,15 +2785,16 @@ function init(opts){
       if(HD.useVertexDeform) HD.useVertexDeform(true);
       startWorld();
       var NPC_IDS = ['xiaozhou','zhailao','apo','zhinv','mujiang','ranjiang'];
-      /* 轮询兜底：每 2 秒扫描一次，模型到达即换身，最多 90 秒（防止永久定时器）。
-         仅当主角与全部 NPC 都到位才提前收工；否则一直扫到超时，确保晚到的也能换上。 */
+      /* 轮询兜底：每 1.5 秒扫描一次，模型到达即换身。
+         v10.6：窗口从 90 秒延长到 6 分钟——7 个高模共 ~100MB，微信里慢，
+         给足时间；谁到位换谁，全部到位才提前收工。 */
       var hdTicks = 0, homeElderDone = false;
       var hdPoll = setInterval(function(){
         hdTicks++;
-        if(hdTicks > 45){ clearInterval(hdPoll); return; }
+        if(hdTicks > 240){ clearInterval(hdPoll); return; }   // 1.5s × 240 = 6 分钟
         try{
           upgradePlayer();
-          var allHere = true;
+          var allHere = HD.has('youke');
           NPC_IDS.forEach(function(hid){
             var nid = (hid==='xiaozhou') ? 'guide' : hid;
             if(HD.has(hid)) upgradeNPC(nid); else allHere = false;
@@ -2807,16 +2808,19 @@ function init(opts){
             clearInterval(hdPoll);
           }
         }catch(e){}
-      }, 2000);
-      /* prefetch 仍保留：正常网络下更快换身；挂起时由上面的轮询兜底 */
+      }, 1500);
+      /* v10.6：主角优先单独预取（16MB，最要紧，先进村就换脸）；
+         NPC 六个并行预取（hdchars.js prefetch 已改为并发），谁到谁换，互不拖累。
+         正常网络下 prefetch 回调即时换身；慢网络/挂起由上面的轮询兜底。 */
       HD.prefetch(['youke'], function(done,total,id,ok){
+        upgradePlayer();
         document.dispatchEvent(new CustomEvent('hdload',{detail:{done:done,total:total,id:id,phase:'player',ok:ok}}));
       }, function(ok,total){
         upgradePlayer();
-        HD.prefetch(NPC_IDS, function(done,t2,id2,ok2){
-          upgradeNPC(id2 === 'xiaozhou' ? 'guide' : id2);
-          document.dispatchEvent(new CustomEvent('hdload',{detail:{done:done,total:t2,id:id2,phase:'npc',ok:ok2}}));
-        });
+      });
+      HD.prefetch(NPC_IDS, function(done,t2,id2,ok2){
+        upgradeNPC(id2 === 'xiaozhou' ? 'guide' : id2);
+        document.dispatchEvent(new CustomEvent('hdload',{detail:{done:done,total:t2,id:id2,phase:'npc',ok:ok2}}));
       });
     } else startWorld();
   }
