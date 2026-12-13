@@ -36,6 +36,9 @@
  * v5.0：无骨骼顶点分区变形（GPU uniform 驱动），避免旧骨骼的瘸/不对称。
  * v5.1：顶点版改为绕髋/膝枢轴旋转 + 摆动期屈膝抬脚 + 手臂低频微摆，
  *       修掉 v5.0「整条腿像布片被推着走」的怪异运动。
+ * v10.8：按用户要求恢复正常人行走的「双臂前后自然摆动」——肩关节与同侧腿
+ *       反相、左右差 180°，步行峰值约 17°、跑步约 24°，肘部保留放松微屈；
+ *       不再使用与步相解耦的低频微动（那会让手臂看起来僵在身侧）。
  */
 (function(global){
   'use strict';
@@ -45,7 +48,7 @@
   var HEEL_ROLL = 0.040;              // pitch<0 脚跟下压时脚踝抬升（v2.2 基线）
   var DEFAULT_HEIGHT = 2.2;
   var BODY_RADIUS_RATIO = 0.17;      // 身体碰撞半径 = 身高 × 该系数
-  var armGain = 1.0;                 // v3.0 手臂【被动微动】倍率（不再是前后摆幅）：默认 1，HD.armSwing(0) 可完全静止垂放
+  var armGain = 1.0;                 // v10.8 前后摆臂倍率：默认 1，HD.armSwing(0) 可关闭摆臂、HD.armSwing(1.3) 加大
 
   function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
   function smoothstep(a,b,v){ var t=clamp((v-a)/(b-a),0,1); return t*t*(3-2*t); }
@@ -456,19 +459,18 @@
     this.debug={speed:this.speed,cadence:g.cadence,stance:g.stance,footTravel:span,
                 hipY:hipY,left:L,right:Rt,legL:legL,legR:legR};
 
-    /* v3.0 自然垂臂：手臂作为阻尼摆自然下垂，不再与步态相位 ph 同步前后大摆。
-       依据 three-procedural-locomotion：armSwing=0 即垂放；手臂仅有与步相【解耦】的
-       低频被动微动（用 t 而非 ph，避免随迈步一前一后），转向时用 turn 做惯性跟随。
-       - 肩前后摆 sh：由 0.15rad(≈9°) 降到 ~0.02rad(≈1°)，且与走路节奏无关；
-       - 肘弯 el：固定的自然微屈 + 极小呼吸变化，不再随步相一张一合；
-       - 外展 spread：固定贴身角度，不随步相鼓出。 */
+    /* v10.8 自然前后摆臂：肩关节与同侧腿反相、左右差 180°。
+       步行峰值 0.30rad≈17°，快走/跑步放大到 0.37rad≈21°；转身惯性只做小幅跟随，
+       肘部保留自然微屈，外展固定贴身，避免甩臂或撞到躯干。 */
     var ag = armGain;
-    var armBreath = Math.sin(this.t*0.9 + this.idleSeed)*0.5;             // 低频、与步长无关
-    var armInertia = clamp(this.turn, -1, 1)*(1-Math.exp(-7*(dt||0.016))); // 转身惯性跟随（阻尼）
-    var shL = ag*a*(0.018*armBreath + 0.016*armInertia);
-    var shR = ag*a*(-0.018*armBreath + 0.016*armInertia);
-    var elL = -(0.052 + 0.010*ag*armBreath)*a;   // 自然微屈 ≈3°~4°，几乎恒定
-    var elR = -(0.052 + 0.010*ag*(1-armBreath))*a;
+    var armBreath = Math.sin(this.t*0.9 + this.idleSeed)*0.5;             // 仅作呼吸级微调
+    var armInertia = clamp(this.turn, -1, 1)*(1-Math.exp(-7*(dt||0.016)));
+    var armAmp = ag*a*0.30*(1 + 0.22*g.brisk);
+    var armSwing = armAmp*Math.cos(ph) + 0.012*ag*a*armInertia;
+    var shL = clamp( armSwing + 0.010*ag*a*armBreath, -0.42, 0.42);
+    var shR = clamp(-armSwing - 0.010*ag*a*armBreath, -0.42, 0.42);
+    var elL = -(0.052 + 0.028*a + 0.010*ag*armBreath)*a;  // 放松微屈，摆到前方时略收
+    var elR = -(0.052 + 0.028*a + 0.010*ag*(1-armBreath))*a;
     var tilt = 0.012*a*s1 + 0.035*this.turn;
     var breath = Math.sin(this.t*1.15 + this.idleSeed)*0.5 + 0.5;
     var headIdle = Math.sin(this.t*0.63 + this.idleSeed*1.37)*0.016;
@@ -572,10 +574,17 @@
     '  vq = mix(vq, vdRotX(vq, vkneeP, vknee), vlower);',
     '  vq.y += vlift * vlower * smoothstep(0.02,0.10,position.y);',
     '  transformed = mix(transformed, vq, vleg);',
-    /* 手臂：低频被动微摆（不与迈步锁相），幅度远小于 v5.0，保持自然垂放 */
-    '  float varmsw = sin(vPhase * 0.27 + (vside > 0.0 ? 0.0 : 1.7));',
-    '  transformed.z -= varm * varmsw * va * 0.018 * vrunk * vArm;',
-    '  transformed.y += varm * sin(vPhase * 0.31) * va * 0.003 * vArm;',
+    /* v10.8 手臂：绕肩关节前后摆，与同侧腿反相、左右差半周期。
+       步行峰值 0.30rad≈17°，跑步放大 22%；前臂再叠一点放松屈肘。
+       枢轴旋转比平移整条手臂自然，袖口和手不会像布片一样整体平移。 */
+    '  float varmSwing = cos(vcyc * 6.2831853) * 0.30 * va * (1.0 + 0.22 * vRun) * vArm;',
+    '  vec3 vshoulderP = vec3(position.x, 0.805, 0.0);',
+    '  vec3 velbowP = vdRotX(vec3(position.x, 0.635, 0.0), vshoulderP, varmSwing);',
+    '  vec3 vaPos = vdRotX(transformed, vshoulderP, varmSwing);',
+    '  float vforearm = varm * (1.0 - smoothstep(0.58, 0.66, position.y));',
+    '  float velbowBend = -(0.055 + 0.035 * va) * va * vArm;',
+    '  vaPos = mix(vaPos, vdRotX(vaPos, velbowP, velbowBend), vforearm);',
+    '  transformed = mix(transformed, vaPos, varm);',
     /* 躯干：2 倍频轻起伏 + 极小横摆；头随躯干，不单独点头 */
     '  transformed.y += vtorso * sin(vPhase*2.0) * va * 0.006 * vrunk;',
     '  transformed.x += vtorso * vside * vhip * 0.012;',
@@ -887,7 +896,7 @@
   }
 
   global.HD = {
-    version:5.1,
+    version:5.2,
     /* v5.1 顶点分区变形开关：必须在 instance() 之前调用（游戏 init 里设）。
        传 true 启用无骨骼的顶点着色器步态（髋/膝枢轴旋转）；false 回退 18 骨骨架（预览页默认）。 */
     useVertexDeform:function(v){ if(v!==undefined) VMODE=!!v; return VMODE; },
@@ -903,7 +912,7 @@
     prefetch:prefetch,
     attachGait:attachGait,
     setGait:setGait,
-    /* 摆臂幅度：无参返回当前倍率，传值可在运行时实时调整（0~1.6，1.0 = 新基线） */
+    /* 前后摆臂倍率：无参返回当前倍率，运行时可调（0~1.6，1.0 = 正常人步行基线） */
     armSwing:function(v){ if(v!==undefined) armGain = clamp(parseFloat(v)||0, 0, 1.6); return armGain; },
     tickAll:tickAll,
     separate:separate,
