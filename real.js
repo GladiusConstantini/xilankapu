@@ -1052,10 +1052,11 @@ function buildVillage(){
     {id:'nightBloom', x:-5.5, y:groundY(-5.5,-22.5)+1.7, z:-22.5, label:'后坡 · 夜花台', kind:'spot', icon:'✿', spot:true},
     {id:'ferry', x:26.6, y:RW.dockTop()+1.7, z:1.0, label:'酉溪 · 对岸码头', kind:'spot', icon:'⚓', spot:true}
   ];
-  /* v10.8：寨老同时保留在主房门口与室内火塘屋。
-     v10.5 把室外那位直接隐藏并从 anchors 移除，玩家回村后以为寨老消失；
-     这里恢复室外可见与对话锚点，室内仍是独立的真人高模副本。 */
-  if(npcGrps.zhailao && npcGrps.zhailao.grp) npcGrps.zhailao.grp.visible = true;
+  /* v10.9：按用户要求全场只保留一位寨老——火塘屋里的高模本体。
+     室外主房门口的占位与对话锚点一并移除；室内那位由 homeView.attachElder 注入，
+     不会因此丢失。 */
+  if(npcGrps.zhailao && npcGrps.zhailao.grp) npcGrps.zhailao.grp.visible = false;
+  anchors = anchors.filter(function(a){ return a.id !== 'zhailao'; });
   /* v3.7：室内锚点不再并入村寨——进屋走转场，室内锚点由 homeView.anchors 在进入时切换 */
 
   /* 新地标挡住路的地方要给碰撞，否则人从井架和织机里穿过去 */
@@ -2951,7 +2952,7 @@ function enterHome(){
   playerPivot.position.set(player.x, 0, player.z);
   yaw = Math.PI; pitch = .10; dist = 4.2;                       // 面向屋内（神龛/堂屋）
   placeCam(1);
-  /* v10.8：进屋后村场景不渲染，室外寨老无需隐藏。 */
+  if(npcGrps.zhailao && npcGrps.zhailao.grp) npcGrps.zhailao.grp.visible = false;
   mapDraw();
   return true;
 }
@@ -2967,8 +2968,8 @@ function exitHome(){
   village.add(playerPivot);
   playerPivot.visible = true;
   playerPivot.position.set(player.x, player.y, player.z);
-  /* v10.8：室外寨老恢复常驻，回村后主房门口仍可对话。 */
-  if(npcGrps.zhailao && npcGrps.zhailao.grp) npcGrps.zhailao.grp.visible = true;
+  /* v10.9：回村后仍不恢复室外寨老，保证全场只有屋内一位。 */
+  if(npcGrps.zhailao && npcGrps.zhailao.grp) npcGrps.zhailao.grp.visible = false;
   yaw = 0; pitch = .12; dist = 5.6;
   placeCam(1);
   mapDraw();
