@@ -1420,17 +1420,17 @@ body.land #spotcard button{padding:5px 11px;font-size:11px;min-height:30px}
 })();
 </script>
 <script src="three.min.js"></script>
-<script src="fx.js?v=10.6"></script>
+<script src="fx.js?v=10.7"></script>
 <script src="ginkgo_v2.js"></script>
-<script src="rw.js?v=10.6"></script>
+<script src="rw.js?v=10.7"></script>
 <script src="hall_detail.js"></script>
-<script src="hdchars.js?v=10.6"></script>
-<script src="home.js?v=10.6"></script>
-<script src="real.js?v=10.6"></script>
-<script src="weave.js?v=10.6"></script>
-<script src="myth.js?v=10.6"></script>
-<script src="ending.js?v=10.6"></script>
-<script src="audio.js?v=10.6"></script>
+<script src="hdchars.js?v=10.7"></script>
+<script src="home.js?v=10.7"></script>
+<script src="real.js?v=10.7"></script>
+<script src="weave.js?v=10.7"></script>
+<script src="myth.js?v=10.7"></script>
+<script src="ending.js?v=10.7"></script>
+<script src="audio.js?v=10.7"></script>
 <script>
 (function(){
 'use strict';
@@ -1453,16 +1453,17 @@ var UI = {
   storyDone:false
 };
 
-/* ---------- v10.0 故事进度：故事在展馆里讲完之前，全村只有日常问候 ----------
-   进馆 → 白果花织锦过场 → 自动演绎西兰的九段故事 → 讲完才开放纹样搜集与自由探索。
-   进度写 localStorage，刷新不会把玩家打回「还没听故事」；?fresh=1 可清档重来。 */
+/* ---------- v10.7 故事进度：每次扫码都是一次完整体验 ----------
+   进馆 → 玩家点白果花锦 → 九段故事 → 讲完才开放纹样搜集与自由探索、才弹落梭结局。
+   v10.6 把 storyDone 写进 localStorage，第二次扫码时故事被整段跳过、
+   点展柜直接弹结局、纹样门槛形同虚设——本版废止持久化，故事状态只活在当前这次进入里。
+   ?story=1 仅供自动化复核跳过；?fresh=1 保留兼容，同时清掉旧版残留的键。 */
 var STORY_KEY = 'xlkp_story_v10';
 var QS = location.search;
-function storyRead(){ try{ return localStorage.getItem(STORY_KEY)==='1'; }catch(e){ return false; } }
-function storyWrite(){ try{ localStorage.setItem(STORY_KEY,'1'); }catch(e){} }
-if(/(?:^|[?&])fresh=1(?:&|$)/.test(QS)){ try{ localStorage.removeItem(STORY_KEY); }catch(e){} }
-UI.storyDone = storyRead() && !/(?:^|[?&])fresh=1(?:&|$)/.test(QS);
-if(/(?:^|[?&])story=1(?:&|$)/.test(QS)){ UI.storyDone = true; storyWrite(); }
+function storyWrite(){ /* v10.7 起不落盘：故事不跨会话记忆 */ }
+try{ localStorage.removeItem(STORY_KEY); }catch(e){}
+UI.storyDone = false;
+if(/(?:^|[?&])story=1(?:&|$)/.test(QS)){ UI.storyDone = true; }
 
 function freeGoalText(){
   var g = window.__patternGot ? __patternGot() : 0;
