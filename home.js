@@ -227,8 +227,11 @@
        （cfg.elderObject，来自村庄的高精度寨老），没有才回退程序化低模。 */
     var elder = cfg.elderObject || (figureFactory ? figureFactory({coat:0x4a4034, coat2:0x393127, skin:0xbe9270, hair:0x2b2119, belt:0x241f19, trim:0x8a6a3c}) : null);
     if(elder){
-      /* 高模本体是别人场景里的对象：clone 一份，避免把室外寨老搬走后原处空掉。 */
-      if(cfg.elderObject && elder.clone) elder = elder.clone(true);
+      /* v10.8：HD.instance() 返回的已经是全新实例，直接复用即可。
+         旧逻辑对 HD holder 调 clone(true) 会触发 three.js 对 userData.hd 的 JSON
+         深拷贝；其中含循环引用而抛错，导致室内高模寨老始终放不进来。
+         程序化低模仍保留 clone，避免移动调用方对象。 */
+      if(cfg.elderObject && elder.clone && !(elder.userData && elder.userData.hdId)) elder = elder.clone(true);
       /* 归一化到与屋内低模相当的高度（约 1.78m），脚底贴地 */
       if(cfg.elderObject){
         try{
@@ -287,7 +290,9 @@
       attachElder:function(obj){
         if(!obj || !root) return false;
         var use=obj;
-        if(obj.clone) use=obj.clone(true);
+        /* v10.8：HD holder 的 userData 含模板引用，不能 Object3D.clone；
+           调用方传入的本来就是独立实例，直接使用。 */
+        if(obj.clone && !(obj.userData && obj.userData.hdId)) use=obj.clone(true);
         try{
           use.updateMatrixWorld(true);
           var bb=new THREE.Box3().setFromObject(use), sz=new THREE.Vector3(); bb.getSize(sz);
