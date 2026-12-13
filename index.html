@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0B0A08">
 <title>西兰之死 · 织境</title>
-<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<!-- v10.3: 移除外部统计脚本，微信里它可能阻塞 window.load -->
 <style>
 :root{
   --ink:#0B0A08; --ink2:#121110; --ink3:#17150F;
@@ -1374,16 +1374,16 @@ body.land #spotcard button{padding:5px 11px;font-size:11px;min-height:30px}
 })();
 </script>
 <script src="three.min.js"></script>
-<script src="fx.js?v=10.2"></script>
+<script src="fx.js?v=10.3"></script>
 <script src="ginkgo_v2.js"></script>
-<script src="rw.js?v=10.2"></script>
+<script src="rw.js?v=10.3"></script>
 <script src="hall_detail.js"></script>
-<script src="hdchars.js?v=10.2"></script>
-<script src="home.js?v=10.2"></script>
-<script src="real.js?v=10.2"></script>
-<script src="weave.js?v=10.2"></script>
-<script src="myth.js?v=10.2"></script>
-<script src="ending.js?v=10.2"></script>
+<script src="hdchars.js?v=10.3"></script>
+<script src="home.js?v=10.3"></script>
+<script src="real.js?v=10.3"></script>
+<script src="weave.js?v=10.3"></script>
+<script src="myth.js?v=10.3"></script>
+<script src="ending.js?v=10.3"></script>
 <script>
 (function(){
 'use strict';
@@ -2830,10 +2830,13 @@ document.getElementById('goBtn').addEventListener('click', function(){ window.__
   function go(){
     if(window.__entering) return;
     if(typeof window.__enterVillage === 'function') window.__enterVillage();
-    else setTimeout(go, 120);
+    else setTimeout(go, 60);
   }
-  if(document.readyState === 'complete') setTimeout(go, 80);
-  else window.addEventListener('load', function(){ setTimeout(go, 80); });
+  /* v10.3：绝不依赖 window.load —— 微信里外部脚本可能挂起，把 load 无限推迟。
+     本脚本已在 body 末尾，DOM 已就绪，直接进村；load 只作兜底。 */
+  setTimeout(go, 60);
+  document.addEventListener('DOMContentLoaded', function(){ setTimeout(go, 60); });
+  window.addEventListener('load', function(){ setTimeout(go, 60); });
 })();
 
 UI.talk = guideTalk;          /* 供自动化探针直接驱动对白，不影响正常流程 */
