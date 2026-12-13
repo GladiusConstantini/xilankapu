@@ -39,6 +39,10 @@
  * v10.8：按用户要求恢复正常人行走的「双臂前后自然摆动」——肩关节与同侧腿
  *       反相、左右差 180°，步行峰值约 17°、跑步约 24°，肘部保留放松微屈；
  *       不再使用与步相解耦的低频微动（那会让手臂看起来僵在身侧）。
+ * v10.9：按真实步态研究重做为「肩—肘—手」三段：正常成人肩矢状面 ROM 约
+ *       30°（Hejrati 2016 实测 29.6°），肘并非伸直而是保持约 20°~30° 屈曲，
+ *       肘最大屈曲多数比肩滞后约 20°~24°，前臂/手作为远端双摆继续滞后。
+ *       因此这里让肩摆动、肘屈曲、手腕跟随各有相位差，手不再跟着上臂当刚体甩。
  */
 (function(global){
   'use strict';
@@ -459,18 +463,26 @@
     this.debug={speed:this.speed,cadence:g.cadence,stance:g.stance,footTravel:span,
                 hipY:hipY,left:L,right:Rt,legL:legL,legR:legR};
 
-    /* v10.8 自然前后摆臂：肩关节与同侧腿反相、左右差 180°。
-       步行峰值 0.30rad≈17°，快走/跑步放大到 0.37rad≈21°；转身惯性只做小幅跟随，
-       肘部保留自然微屈，外展固定贴身，避免甩臂或撞到躯干。 */
+    /* v10.9 真实步态的三段摆臂：肩前后摆（与同侧腿反相、左右差半周期），
+       肘保持 20°~30° 屈曲且最大屈曲比肩滞后约 1/15 周期，手腕只做很小的
+       跟随角。手不是上臂的刚体延长，而是经肘、腕两级递滞后摆。 */
     var ag = armGain;
     var armBreath = Math.sin(this.t*0.9 + this.idleSeed)*0.5;             // 仅作呼吸级微调
     var armInertia = clamp(this.turn, -1, 1)*(1-Math.exp(-7*(dt||0.016)));
-    var armAmp = ag*a*0.30*(1 + 0.22*g.brisk);
-    var armSwing = armAmp*Math.cos(ph) + 0.012*ag*a*armInertia;
-    var shL = clamp( armSwing + 0.010*ag*a*armBreath, -0.42, 0.42);
-    var shR = clamp(-armSwing - 0.010*ag*a*armBreath, -0.42, 0.42);
-    var elL = -(0.052 + 0.028*a + 0.010*ag*armBreath)*a;  // 放松微屈，摆到前方时略收
-    var elR = -(0.052 + 0.028*a + 0.010*ag*(1-armBreath))*a;
+    var armAmp = ag*a*0.29*(1 + 0.22*g.brisk);
+    /* 真实步行肩后伸略大于前屈（临床约 21° 后伸 / 17° 前屈），故加 0.06rad 后伸偏置 */
+    var armSwing = armAmp*Math.cos(ph) + 0.06*a*ag + 0.012*ag*a*armInertia;
+    var shL = clamp( armSwing + 0.010*ag*a*armBreath, -0.60, 0.60);
+    var shR = clamp(-armSwing - 0.010*ag*a*armBreath, -0.60, 0.60);
+    /* 肘波峰：左侧肩最大前屈在 cycle=.5，滞后后落在 .565；右侧整体错开 .5 */
+    var armCyc = ((ph/(2*Math.PI))%1+1)%1;
+    var elwL = 0.5 - 0.5*Math.cos(2*Math.PI*(armCyc-0.065));
+    var elwR = 0.5 - 0.5*Math.cos(2*Math.PI*(armCyc+0.435));
+    var elbowBase = 0.24 + 0.06*g.brisk;
+    var elL = -clamp((elbowBase + 0.12*elwL)*a*ag, 0, 0.72);
+    var elR = -clamp((elbowBase + 0.12*elwR)*a*ag, 0, 0.72);
+    var wrL = 0.030*a*ag*Math.sin(ph-0.62);
+    var wrR = 0.030*a*ag*Math.sin(ph+Math.PI-0.62);
     var tilt = 0.012*a*s1 + 0.035*this.turn;
     var breath = Math.sin(this.t*1.15 + this.idleSeed)*0.5 + 0.5;
     var headIdle = Math.sin(this.t*0.63 + this.idleSeed*1.37)*0.016;
@@ -495,12 +507,14 @@
       R(4, -0.006*a, -twist*0.20, -0.020*this.turn);
       R(5, -0.008*a, -twist*0.35 + headIdle, -tilt*0.25);
 
-      R(6,  clamp(shL,-0.10,0.10), 0, clamp( spread, 0.075, 0.18));
-      R(7,  clamp(elL,-0.60,-0.015), 0, 0);
-      R(8,  0.012*ag*a*armBreath, 0, 0);         // 手腕放松微动，不跟迈步
-      R(9,  clamp(shR,-0.10,0.10), 0, clamp(-spread, -0.18, -0.075));
-      R(10, clamp(elR,-0.60,-0.015), 0, 0);
-      R(11, 0.012*ag*a*(1-armBreath), 0, 0);
+      /* v10.9：放宽旧版误留的 ±0.10rad 肩限位（把 17° 摆臂压成 6° 的元凶）。
+         肘/腕在此按各自相位叠加，手随前臂走而不是整条手臂刚性摆动。 */
+      R(6,  clamp(shL,-0.60,0.60), 0, clamp( spread, 0.075, 0.18));
+      R(7,  clamp(elL,-0.72,-0.015), 0, 0);
+      R(8,  clamp(wrL,-0.09,0.09), 0, 0);
+      R(9,  clamp(shR,-0.60,0.60), 0, clamp(-spread, -0.18, -0.075));
+      R(10, clamp(elR,-0.72,-0.015), 0, 0);
+      R(11, clamp(wrR,-0.09,0.09), 0, 0);
 
       /* v4.0 足部锁地：髋骨因 sway 横移时，两条大腿在局部反向补偿同量，
          支撑脚在世界空间里才真正钉住（否则每一步都有 1~2cm 横向搓动）。 */
@@ -550,9 +564,11 @@
     '  float vax = abs(position.x);',
     '  float vside = position.x >= 0.0 ? 1.0 : -1.0;',
     /* 分区沿用 regionMasks：手臂横向、腿纵向、宽袍下摆抑制腿权重 */
-    '  float varmY = smoothstep(0.42,0.52,position.y) * (1.0 - smoothstep(0.80,0.90,position.y));',
+    '  float varmY = smoothstep(0.38,0.50,position.y) * (1.0 - smoothstep(0.80,0.90,position.y));',
     '  float varmLat = smoothstep(0.055,0.15,vax);',
-    '  float varm = varmLat * varmY;',
+    /* v10.9：手掌/手指比袖口更低、更靠外，单独补权重，确保手也真正跟着摆动 */
+    '  float vhandLat = smoothstep(0.10,0.18,vax) * (1.0 - smoothstep(0.44,0.54,position.y));',
+    '  float varm = max(varmLat * varmY, vhandLat * 0.90);',
     '  float vrobe = smoothstep(0.105,0.205,vax) * smoothstep(0.16,0.30,position.y) * (1.0 - smoothstep(0.48,0.62,position.y));',
     '  float vlegY = 1.0 - smoothstep(0.46,0.56,position.y);',
     '  float vlegLat = smoothstep(0.010,0.055,vax);',
@@ -574,16 +590,24 @@
     '  vq = mix(vq, vdRotX(vq, vkneeP, vknee), vlower);',
     '  vq.y += vlift * vlower * smoothstep(0.02,0.10,position.y);',
     '  transformed = mix(transformed, vq, vleg);',
-    /* v10.8 手臂：绕肩关节前后摆，与同侧腿反相、左右差半周期。
-       步行峰值 0.30rad≈17°，跑步放大 22%；前臂再叠一点放松屈肘。
-       枢轴旋转比平移整条手臂自然，袖口和手不会像布片一样整体平移。 */
-    '  float varmSwing = cos(vcyc * 6.2831853) * 0.30 * va * (1.0 + 0.22 * vRun) * vArm;',
+    /* v10.9 肩—肘—手三段：肩前后摆约 17°；肘保持 14°~21° 基础屈曲，
+       屈曲峰值比肩滞后约 1/15 周期（远段惯性）；手腕再小幅滞后。
+       手由肘、腕两级枢轴带动，不再和上臂一起像橡皮棒整体摆。 */
+    '  float varmSwing = (cos(vcyc * 6.2831853) * 0.29 * (1.0 + 0.22 * vRun) + 0.06) * va * vArm;',
     '  vec3 vshoulderP = vec3(position.x, 0.805, 0.0);',
+    '  vec3 vupperPos = vdRotX(transformed, vshoulderP, varmSwing);',
     '  vec3 velbowP = vdRotX(vec3(position.x, 0.635, 0.0), vshoulderP, varmSwing);',
-    '  vec3 vaPos = vdRotX(transformed, vshoulderP, varmSwing);',
-    '  float vforearm = varm * (1.0 - smoothstep(0.58, 0.66, position.y));',
-    '  float velbowBend = -(0.055 + 0.035 * va) * va * vArm;',
-    '  vaPos = mix(vaPos, vdRotX(vaPos, velbowP, velbowBend), vforearm);',
+    '  float velw = 0.5 - 0.5 * cos(6.2831853 * (vcyc - 0.065));',
+    '  float velbowFlex = (0.24 + 0.06 * vRun + 0.12 * velw) * va * vArm;',
+    '  vec3 vforePos = vdRotX(vupperPos, velbowP, -velbowFlex);',
+    '  vec3 vwristP0 = vec3(position.x, 0.520, 0.0);',
+    '  vec3 vwristP = vdRotX(vdRotX(vwristP0, vshoulderP, varmSwing), velbowP, -velbowFlex);',
+    '  float vwristAng = 0.030 * va * vArm * sin(vcyc * 6.2831853 - 0.62);',
+    '  vec3 vhandPos = vdRotX(vforePos, vwristP, vwristAng);',
+    '  float vforeMask = varm * (1.0 - smoothstep(0.615, 0.665, position.y));',
+    '  float vhandMask = varm * (1.0 - smoothstep(0.495, 0.545, position.y));',
+    '  vec3 vaPos = mix(vupperPos, vforePos, vforeMask);',
+    '  vaPos = mix(vaPos, vhandPos, vhandMask);',
     '  transformed = mix(transformed, vaPos, varm);',
     /* 躯干：2 倍频轻起伏 + 极小横摆；头随躯干，不单独点头 */
     '  transformed.y += vtorso * sin(vPhase*2.0) * va * 0.006 * vrunk;',
@@ -896,7 +920,7 @@
   }
 
   global.HD = {
-    version:5.2,
+    version:5.3,
     /* v5.1 顶点分区变形开关：必须在 instance() 之前调用（游戏 init 里设）。
        传 true 启用无骨骼的顶点着色器步态（髋/膝枢轴旋转）；false 回退 18 骨骨架（预览页默认）。 */
     useVertexDeform:function(v){ if(v!==undefined) VMODE=!!v; return VMODE; },
